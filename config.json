@@ -1,0 +1,49 @@
+{
+  "moneda": "CLP",
+  "zona_horaria": "America/Santiago",
+
+  "clasificaciones": {
+    "patronic": ["patronic", "pat", "empresa", "emp"],
+    "personal": ["personal", "per", "pers"]
+  },
+
+  "respaldar_fotos_de": ["patronic"],
+
+  "tarjetas": [
+    {"alias": "visa",   "banco": "Banco X", "tipo": "credito", "ultimos4": "0000"},
+    {"alias": "master", "banco": "Banco Y", "tipo": "credito", "ultimos4": "0000"},
+    {"alias": "debito", "banco": "Banco Z", "tipo": "debito",  "ultimos4": "0000"}
+  ],
+
+  "categorias": {
+    "supermercado": ["super", "supermercado", "jumbo", "lider", "unimarc", "tottus", "santa isabel", "feria"],
+    "restaurante": ["almuerzo", "cena", "desayuno", "cafe", "restaurant", "restaurante", "comida", "once"],
+    "combustible": ["bencina", "combustible", "copec", "shell", "petrobras", "aramco"],
+    "transporte": ["taxi", "uber", "cabify", "didi", "metro", "bus", "micro", "pasaje"],
+    "estacionamiento_peajes": ["estacionamiento", "peaje", "tag", "parking"],
+    "salud": ["farmacia", "remedio", "medico", "doctor", "consulta", "cruz verde", "salcobrand", "ahumada"],
+    "hogar": ["ferreteria", "sodimac", "easy", "hogar"],
+    "servicios": ["luz", "agua", "gas", "internet", "telefono", "celular", "plan"],
+    "materiales_oficina": ["oficina", "libreria", "impresion", "fotocopia"],
+    "entretenimiento": ["cine", "entrada", "concierto"],
+    "otros": []
+  },
+
+  "ia": {
+    "modelo": "claude-haiku-5-5",
+    "esfuerzo": "low",
+    "lado_maximo_px": 1100
+  },
+
+  "cola": {
+    "espera_lote_segundos": 120,
+    "ventana_clasificacion_minutos": 10,
+    "max_intentos": 10
+  },
+
+  "rutas": {
+    "base_datos": "datos/gastos.db",
+    "fotos_entrantes": "datos/entrantes",
+    "respaldo": "datos/Gastos"
+  }
+}
