@@ -1,0 +1,26 @@
+{
+  "moneda": "CLP",
+  "bankroll": 200000,
+
+  "cuota_total_min": 2.7,
+  "cuota_total_max": 3.6,
+  "min_selecciones": 2,
+  "max_selecciones": 3,
+
+  "cuota_pierna_min": 1.25,
+  "cuota_pierna_max": 2.40,
+  "prob_pierna_min": 0.50,
+  "edge_pierna_min": 0.03,
+
+  "metodo": "media",
+  "peso_liga": 4,
+  "ultimos_partidos": 10,
+  "confianza_modelo": 0.70,
+
+  "kelly_fraccion": 0.25,
+  "tope_por_combinada_pct": 2.0,
+  "exposicion_max_dia_pct": 5.0,
+  "max_combinadas": 3,
+  "max_usos_por_pierna": 1,
+  "redondeo_monto": 500
+}

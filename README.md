@@ -67,3 +67,45 @@ gastos/
   reportes.py     resumen del mes y CSV para Sheets/Excel
   db.py           SQLite: tabla de mensajes (cola) y de gastos
 ```
+
+---
+
+# Agente de combinadas (Coolbet)
+
+Busca combinadas de **2 a 3 partidos con cuota total entre 2,7 y 3,6** usando tu criterio:
+promedio de la liga → promedio del equipo → lo que concede el rival → **media de ambos**.
+Analiza goles, **tiros totales** y **tiros al arco** (a puerta), resultado, doble oportunidad y ambos marcan.
+Solo analiza y sugiere el monto: **la apuesta la colocas tú** en Coolbet.
+
+```bash
+python -m apuestas.analizar --historial apuestas/ejemplo/historial.csv --cuotas apuestas/ejemplo/cuotas.csv
+```
+
+Los datos de `apuestas/ejemplo/` son **inventados** (equipos ficticios), solo para probar.
+
+## Cómo decide
+
+1. **Valor esperado** de cada equipo: `(promedio del equipo + lo que concede el rival) / 2`, ambos
+   según condición (local/visita) y en los últimos `ultimos_partidos`. Con pocos partidos se acerca
+   al promedio de la liga (`peso_liga`).
+2. **Probabilidad**: goles con Poisson; tiros y tiros al arco con binomial negativa (son más irregulares).
+3. **Prudencia**: mezcla el modelo con la casa (`confianza_modelo`), porque ningún modelo es perfecto.
+4. **Cada pierna** debe tener valor (`edge_pierna_min`) y probabilidad mínima. Si no, se descarta y se dice por qué.
+5. **Combinada**: nunca dos piernas del mismo partido (están relacionadas), cuota total en tu rango.
+6. **Monto**: Kelly fraccionado, tope por combinada y tope de exposición diaria. Cada pierna en una sola combinada.
+
+## Archivos de entrada
+
+`historial.csv`: `fecha,local,visita,goles_local,goles_visita,tiros_local,tiros_visita,tiros_arco_local,tiros_arco_visita`
+(también lee directo los CSV de football-data.co.uk: HS, AS, HST, AST).
+
+`cuotas.csv` (lo que ofrece Coolbet): `fecha,local,visita,mercado,equipo,seleccion,linea,cuota`
+
+| mercado | seleccion | equipo | linea |
+|---|---|---|---|
+| `1x2` | `1` / `X` / `2` | | |
+| `doble` | `1X` / `X2` / `12` | | |
+| `ambos_marcan` | `si` / `no` | | |
+| `goles`, `tiros`, `tiros_arco` | `mas` / `menos` | vacío = total del partido, `local`, `visita` | `2.5`, `21.5`… |
+
+Parámetros en `config_apuestas.json` (bankroll, rango de cuota, Kelly, topes, método `media` o `fuerzas`).
