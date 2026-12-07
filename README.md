@@ -109,3 +109,15 @@ Los datos de `apuestas/ejemplo/` son **inventados** (equipos ficticios), solo pa
 | `goles`, `tiros`, `tiros_arco` | `mas` / `menos` | vacío = total del partido, `local`, `visita` | `2.5`, `21.5`… |
 
 Parámetros en `config_apuestas.json` (bankroll, rango de cuota, Kelly, topes, método `media` o `fuerzas`).
+
+## Backtest y criterio
+
+```bash
+python -m apuestas.datos_futbol          # historial de ligas (España, Inglaterra, Italia, Alemania) con caché
+python -m apuestas.backtest --historial datos/historial/*.csv --desde 2023-08-01
+python -m apuestas.backtest ... --set peso_forma=0.8 --set prioridad=valor   # probar variantes
+```
+
+Juega el pasado semana a semana usando solo lo que se sabía antes de cada semana, y entrega:
+acierto real vs esperado, ROI, rachas, caída máxima, CLV y calibración por tramo.
+Decisiones y resultados en **`apuestas/CRITERIO.md`** (la memoria del proyecto).

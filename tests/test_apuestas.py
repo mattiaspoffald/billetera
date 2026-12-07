@@ -19,7 +19,7 @@ def liga():
         partido("C", "D", 1, 1, 10, 10, 4, 4), partido("D", "B", 1, 1, 10, 10, 4, 4),
         partido("B", "A", 1, 1, 9, 11, 3, 4), partido("C", "A", 1, 2, 9, 12, 3, 5),
     ]
-    return Estadisticas(ps, metodo="media", peso_liga=0, ultimos_partidos=10)
+    return Estadisticas(ps, metodo="media", peso_liga=0, ultimos_partidos=10, peso_forma=0)
 
 
 def test_media_de_equipo_y_rival(liga):
@@ -72,7 +72,7 @@ def test_mercado_tiros_por_equipo_y_total(liga):
 
 
 def _cfg(**kw):
-    base = dict(bankroll=100_000, confianza_modelo=1.0, prob_pierna_min=0.0, edge_pierna_min=0.0,
+    base = dict(bankroll=100_000, confianza_modelo=1.0, min_partidos_equipo=0, edge_pierna_max=9, prioridad="valor", prob_pierna_min=0.0, edge_pierna_min=0.0,
                 cuota_pierna_min=1.0, cuota_pierna_max=10, peso_liga=0, redondeo_monto=1)
     base.update(kw)
     return ConfigApuestas(**base)
@@ -141,3 +141,66 @@ def test_config_rechaza_parametros_mal_escritos(tmp_path):
     ruta.write_text('{"bankrol": 1000}')
     with pytest.raises(ValueError):
         cargar(ruta)
+
+
+# --- forma y backtest ---
+
+def test_forma_pesa_los_ultimos_partidos():
+    ps = [partido("A", f"R{i}", 0, 0, 5, 10, 1, 4) for i in range(6)]       # 6 partidos malos de local
+    ps += [partido(f"R{i}", "A", 0, 0, 10, 20, 4, 8) for i in range(5)]     # 5 últimos muy buenos de visita
+    ps += [partido("R9", "R0", 1, 1, 10, 10, 4, 4)]
+    sin = Estadisticas(ps, peso_liga=0, peso_forma=0).esperado("tiros", "A", "R9", "local")
+    con = Estadisticas(ps, peso_liga=0, peso_forma=0.5, forma_partidos=5).esperado("tiros", "A", "R9", "local")
+    assert con.forma_favor > sin.a_favor
+    assert con.esperado > sin.esperado
+
+
+def test_sospechosa_y_pocos_partidos(liga, monkeypatch):
+    import apuestas.combinador as comb
+    from apuestas.combinador import evaluar
+    monkeypatch.setattr(comb, "probabilidad", lambda *a: (0.9, []))
+    _, desc = evaluar([Cuota("A", "B", "1x2", "1", 2.0)], liga, _cfg(edge_pierna_max=0.15))
+    assert "sospechosa" in desc[0][1]
+    _, desc = evaluar([Cuota("A", "B", "1x2", "1", 2.0)], liga, _cfg(min_partidos_equipo=50))
+    assert "pocos partidos" in desc[0][1]
+
+
+def test_prioridad_probabilidad_prefiere_cuotas_bajas(liga, monkeypatch):
+    import apuestas.combinador as comb
+    probs = {("A", "B"): .80, ("C", "D"): .80, ("B", "C"): .60, ("D", "A"): .60}
+    monkeypatch.setattr(comb, "probabilidad", lambda est, l, v, *a: (probs[(l, v)], []))
+    # 3 x 1.45 = 3.05 (prob .51, edge +56%) vs 1.45 x 2.40 = 3.48 (prob .48, edge +67%)
+    cuotas = [Cuota("A", "B", "1x2", "1", 1.45), Cuota("C", "D", "1x2", "1", 1.45),
+              Cuota("B", "C", "1x2", "1", 2.40), Cuota("D", "A", "1x2", "1", 2.40),
+              Cuota("A", "C", "1x2", "1", 1.45)]
+    probs[("A", "C")] = .80
+    r = armar(cuotas, liga, _cfg(prioridad="probabilidad", max_combinadas=1, min_selecciones=2))
+    assert all(p.cuota.cuota == 1.45 for p in r.combinadas[0].piernas)
+    r = armar(cuotas, liga, _cfg(prioridad="valor", max_combinadas=1, min_selecciones=2))
+    assert any(p.cuota.cuota == 2.40 for p in r.combinadas[0].piernas)
+
+
+def test_backtest_no_mira_el_futuro_y_liquida_bien():
+    from apuestas.backtest import acierta, correr, cuotas_de
+    import datetime as dt
+    base = dt.date(2024, 1, 1)
+    ps, equipos = [], ["A", "B", "C", "D", "E", "F"]
+    for s in range(12):  # 12 semanas, 3 partidos por semana
+        for k in range(3):
+            l, v = equipos[(s + k) % 6], equipos[(s + k + 3) % 6]
+            p = partido(l, v, 2, 0) if l < v else partido(l, v, 0, 1)
+            p.fecha = (base + dt.timedelta(weeks=s, days=k)).isoformat()
+            p.liga = "X"
+            p.cuotas = {"1": 2.0, "X": 3.4, "2": 3.8, "mas_2.5": 2.0, "menos_2.5": 1.8}
+            ps.append(p)
+    p0 = ps[0]
+    assert acierta(Cuota(p0.local, p0.visita, "doble", "1X", 1.3), p0) == (p0.valores["goles"][0] >= p0.valores["goles"][1])
+    assert any(c.mercado == "doble" for c in cuotas_de(p0, _cfg(margen_doble_estimado=0.06)))
+    cfg = _cfg(min_partidos_equipo=2, confianza_modelo=0.7, edge_pierna_min=0.0, prob_pierna_min=0.0,
+               tope_por_combinada_pct=2, exposicion_max_dia_pct=5, redondeo_monto=1)
+    inf = correr(ps, cfg)
+    assert inf.semanas == 12
+    for a in inf.apuestas:   # la primera semana no puede apostar: no hay historial previo
+        assert a.semana > ps[0].fecha
+    total = cfg.bankroll + sum(a.resultado for a in inf.apuestas)
+    assert inf.resumen()["bankroll_final"] == pytest.approx(total)

@@ -23,7 +23,10 @@ class ConfigApuestas:
     # Modelo
     metodo: str = "media"           # "media" (tu criterio) o "fuerzas"
     peso_liga: float = 4            # partidos "ficticios" con el promedio de la liga
-    ultimos_partidos: int = 10      # forma: últimos N partidos por condición (local/visita)
+    ultimos_partidos: int = 10      # temporada: últimos N partidos por condición (local/visita)
+    forma_partidos: int = 5         # forma: últimos N partidos de liga (local y visita)
+    peso_forma: float = 0.5         # 0 = solo temporada, 1 = solo forma
+    min_partidos_equipo: int = 4    # menos que esto (ascendidos, inicio de temporada): no se analiza
     confianza_modelo: float = 0.70  # 1 = confiar 100% en el modelo; 0 = en la casa
     # Riesgo
     kelly_fraccion: float = 0.25
@@ -31,6 +34,9 @@ class ConfigApuestas:
     exposicion_max_dia_pct: float = 5.0
     max_combinadas: int = 3
     max_usos_por_pierna: int = 1
+    prioridad: str = "probabilidad"  # "probabilidad" (rachas, cuotas bajas) o "valor" (edge)
+    edge_pierna_max: float = 0.15    # más que esto es sospechoso: el modelo no ve algo (lesión, rotación)
+    margen_doble_estimado: float = 0.06  # backtest: margen supuesto para cuotas de doble oportunidad
     redondeo_monto: int = 500
 
 

@@ -22,5 +22,12 @@
   "exposicion_max_dia_pct": 5.0,
   "max_combinadas": 3,
   "max_usos_por_pierna": 1,
-  "redondeo_monto": 500
+  "redondeo_monto": 500,
+
+  "forma_partidos": 5,
+  "peso_forma": 0.5,
+  "min_partidos_equipo": 4,
+  "prioridad": "probabilidad",
+  "edge_pierna_max": 0.15,
+  "margen_doble_estimado": 0.06
 }

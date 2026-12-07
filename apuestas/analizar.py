@@ -18,7 +18,8 @@ def reporte(res: Resultado, cfg) -> str:
     lineas = [
         f"Bankroll {_monto(cfg.bankroll, cfg.moneda)} | combinadas de {cfg.min_selecciones}-"
         f"{cfg.max_selecciones} partidos, cuota {cfg.cuota_total_min}-{cfg.cuota_total_max} | "
-        f"método '{cfg.metodo}', confianza modelo {cfg.confianza_modelo:.0%}",
+        f"método '{cfg.metodo}', forma {cfg.forma_partidos}p al {cfg.peso_forma:.0%}, "
+        f"confianza modelo {cfg.confianza_modelo:.0%}, prioridad {cfg.prioridad}",
         f"Piernas con valor: {len(res.piernas)} | descartadas: {len(res.descartadas)} | "
         f"combinadas en rango con valor: {res.total_combinaciones_en_rango}",
         "",
@@ -57,7 +58,8 @@ def main(argv: list[str] | None = None) -> None:
     cfg = cfg_mod.cargar(a.config)
     if a.bankroll:
         cfg.bankroll = a.bankroll
-    est = Estadisticas(leer_historial(a.historial), cfg.metodo, cfg.peso_liga, cfg.ultimos_partidos)
+    est = Estadisticas(leer_historial(a.historial), cfg.metodo, cfg.peso_liga, cfg.ultimos_partidos,
+                       cfg.forma_partidos, cfg.peso_forma)
     print(reporte(armar(leer_cuotas(a.cuotas), est, cfg), cfg))
 
 

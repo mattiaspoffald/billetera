@@ -103,6 +103,10 @@ class Resultado:
 def evaluar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> tuple[list[Pierna], list[tuple[Cuota, str]]]:
     piernas, descartadas = [], []
     for c in cuotas:
+        pocos = [e for e in (c.local, c.visita) if est.partidos_de(e) < cfg.min_partidos_equipo]
+        if pocos:
+            descartadas.append((c, f"pocos partidos de liga: {', '.join(pocos)}"))
+            continue
         try:
             p_modelo, desg = probabilidad(est, c.local, c.visita, c.mercado, c.seleccion, c.equipo, c.linea)
         except (KeyError, ValueError) as e:
@@ -117,6 +121,9 @@ def evaluar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> tupl
             descartadas.append((c, f"probabilidad {p:.0%} < {cfg.prob_pierna_min:.0%}"))
         elif pierna.edge < cfg.edge_pierna_min:
             descartadas.append((c, f"sin valor: edge {pierna.edge:+.1%} (modelo {p_modelo:.0%} vs casa {p_casa:.0%})"))
+        elif pierna.edge > cfg.edge_pierna_max:
+            descartadas.append((c, f"sospechosa: edge {pierna.edge:+.1%} demasiado bueno, "
+                                   f"revisar lesiones/rotaciones (modelo {p_modelo:.0%} vs casa {p_casa:.0%})"))
         else:
             piernas.append(pierna)
     return piernas, descartadas
@@ -128,8 +135,9 @@ def _monto(comb: Combinada, cfg: ConfigApuestas) -> float:
     return fraccion * cfg.bankroll
 
 
-def armar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> Resultado:
-    piernas, descartadas = evaluar(cuotas, est, cfg)
+def combinar(piernas: list[Pierna], cfg: ConfigApuestas, bankroll: float | None = None):
+    """Devuelve (combinadas elegidas con monto, total en rango, avisos)."""
+    bankroll = cfg.bankroll if bankroll is None else bankroll
     candidatas = []
     for n in range(cfg.min_selecciones, cfg.max_selecciones + 1):
         for grupo in combinations(piernas, n):
@@ -138,7 +146,10 @@ def armar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> Result
             comb = Combinada(grupo)
             if cfg.cuota_total_min <= comb.cuota <= cfg.cuota_total_max and comb.edge > 0:
                 candidatas.append(comb)
-    candidatas.sort(key=lambda c: (c.edge, c.prob), reverse=True)
+    if cfg.prioridad == "probabilidad":
+        candidatas.sort(key=lambda c: (c.prob, c.edge), reverse=True)
+    else:
+        candidatas.sort(key=lambda c: (c.edge, c.prob), reverse=True)
 
     elegidas, usos = [], {}
     for comb in candidatas:
@@ -153,9 +164,9 @@ def armar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> Result
 
     avisos = []
     for c in elegidas:
-        c.monto = _monto(c, cfg)
+        c.monto = _monto(c, cfg) * bankroll / cfg.bankroll
     total = sum(c.monto for c in elegidas)
-    limite = cfg.exposicion_max_dia_pct / 100 * cfg.bankroll
+    limite = cfg.exposicion_max_dia_pct / 100 * bankroll
     if total > limite:
         factor = limite / total
         for c in elegidas:
@@ -165,4 +176,10 @@ def armar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> Result
     r = cfg.redondeo_monto or 1
     for c in elegidas:
         c.monto = int(c.monto // r) * r
-    return Resultado(piernas, descartadas, elegidas, len(candidatas), avisos)
+    return elegidas, len(candidatas), avisos
+
+
+def armar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> Resultado:
+    piernas, descartadas = evaluar(cuotas, est, cfg)
+    elegidas, total, avisos = combinar(piernas, cfg)
+    return Resultado(piernas, descartadas, elegidas, total, avisos)
