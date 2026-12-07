@@ -43,7 +43,7 @@ def reporte(res: Resultado, cfg) -> str:
     if res.descartadas:
         lineas.append("Descartadas:")
         for c, motivo in res.descartadas:
-            lineas.append(f"  - {c.partido}: {c.nombre() if c.mercado else c.seleccion} @ {c.cuota:.2f} -> {motivo}")
+            lineas.append(f"  - {c.partido}: {c.nombre()} @ {c.cuota:.2f} -> {motivo}")
     return "\n".join(lineas)
 
 

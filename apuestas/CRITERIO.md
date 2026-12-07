@@ -53,3 +53,15 @@ python -m apuestas.backtest --historial datos/historial/*.csv --desde 2023-08-01
 python -m apuestas.backtest --historial datos/historial/*.csv --desde 2025-08-01 --set peso_forma=0.7
 ```
 Regla: con ~200 combinadas, diferencias de ±10% de ROI son ruido. Mirar CLV y calibración.
+
+## Auditoría de código — 2026-12-07
+
+Medido antes y después, con resultado del backtest idéntico (ROI -11,87%, 359 combinadas):
+
+| Qué | Antes | Después | Cambio |
+|---|---|---|---|
+| Backtest 4 ligas, 3 temporadas | 1,26 s | 0,35 s | Modelo de cada partido calculado 1 vez, no 1 por mercado |
+| Combinar 150 piernas | 0,47 s | 0,13 s | Poda por cuota ordenada + cuota/prob calculadas una vez |
+| Sinónimos más/menos | 2 lugares | 1 | `probabilidades.MAS/MENOS` |
+| Liga en backtest | escondida en `fecha` | campo `Cuota.liga` | |
+| Monto Kelly | multiplicaba y dividía bankroll | recibe el bankroll | |

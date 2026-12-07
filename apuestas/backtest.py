@@ -155,7 +155,7 @@ class Informe:
     def por_liga(self) -> dict:
         g = defaultdict(list)
         for a in self.apuestas:
-            for liga in {p.cuota.fecha.split("|")[-1] for p in a.combinada.piernas}:
+            for liga in {p.cuota.liga for p in a.combinada.piernas}:
                 g[liga].append(a.gano)
         return {k: (len(v), sum(v) / len(v)) for k, v in sorted(g.items())}
 
@@ -203,7 +203,7 @@ def correr(partidos: list[Partido], cfg: ConfigApuestas, desde: str = "", hasta:
                     continue
                 cuotas = cuotas_de(p, cfg)
                 for c in cuotas:
-                    c.fecha = f"{p.fecha}|{p.liga}"  # para agrupar por liga en el informe
+                    c.liga = p.liga
                     partido_de[id(c)] = p
                 ps, _ = evaluar(cuotas, est, cfg)
                 piernas += ps

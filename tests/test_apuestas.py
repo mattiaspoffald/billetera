@@ -82,7 +82,7 @@ def _cfg(**kw):
 def test_combinadas_respetan_rango_y_no_repiten_partido(liga, monkeypatch):
     import apuestas.combinador as comb
     probs = {}
-    monkeypatch.setattr(comb, "probabilidad", lambda est, l, v, m, s, e, lin: (probs[(l, v, s)], []))
+    monkeypatch.setattr(comb, "probabilidad", lambda est, l, v, m, s, *a: (probs[(l, v, s)], []))
     cuotas = [Cuota("A", "B", "1x2", "1", 1.7), Cuota("A", "B", "doble", "1X", 1.3),
               Cuota("C", "D", "1x2", "1", 1.8), Cuota("B", "C", "1x2", "2", 1.9),
               Cuota("D", "A", "1x2", "2", 3.0)]
@@ -204,3 +204,29 @@ def test_backtest_no_mira_el_futuro_y_liquida_bien():
         assert a.semana > ps[0].fecha
     total = cfg.bankroll + sum(a.resultado for a in inf.apuestas)
     assert inf.resumen()["bankroll_final"] == pytest.approx(total)
+
+
+def test_poda_encuentra_lo_mismo_que_fuerza_bruta(monkeypatch):
+    import random
+    from itertools import combinations
+    from apuestas.combinador import Pierna, _candidatas
+    random.seed(3)
+    piernas = []
+    for i in range(30):
+        q = round(random.uniform(1.25, 2.4), 2)
+        p = 1 / q * random.uniform(0.95, 1.15)
+        piernas.append(Pierna(Cuota(f"L{i // 2}", f"V{i // 2}", "1x2", "1", q), p, 1 / q, p, []))
+    cfg = _cfg()
+    rapido = {frozenset(map(id, c.piernas)) for c in _candidatas(piernas, cfg)}
+    bruto = set()
+    for n in (2, 3):
+        for g in combinations(piernas, n):
+            q = 1
+            for x in g:
+                q *= x.cuota.cuota
+            pr = 1
+            for x in g:
+                pr *= x.prob
+            if len({x.cuota.partido for x in g}) == n and 2.7 <= q <= 3.6 and pr * q > 1:
+                bruto.add(frozenset(map(id, g)))
+    assert rapido == bruto and rapido

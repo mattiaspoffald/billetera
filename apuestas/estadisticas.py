@@ -190,8 +190,8 @@ class Estadisticas:
         liga = self.promedio_liga(est, condicion)
         liga_por = {c: self.promedio_liga(est, c) for c in ("local", "visita")}
 
-        favor = [f for f, _ in self._cond[(equipo, condicion, est)]][-self.ultimos:]
-        contra = [c for _, c in self._cond[(rival, rival_cond, est)]][-self.ultimos:]
+        favor = [f for f, _ in self._cond[(equipo, condicion, est)][-self.ultimos:]]
+        contra = [c for _, c in self._cond[(rival, rival_cond, est)][-self.ultimos:]]
         ataque = self._ajustado(favor, liga)
         defensa = self._ajustado(contra, liga)
 

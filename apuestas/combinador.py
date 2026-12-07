@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .config import ConfigApuestas
 from .estadisticas import Desglose, Estadisticas
-from .probabilidades import probabilidad
+from .probabilidades import es_mas, probabilidad
 
 
 @dataclass
@@ -22,6 +22,7 @@ class Cuota:
     equipo: str = ""
     linea: float | None = None
     fecha: str = ""
+    liga: str = ""
 
     @property
     def partido(self) -> str:
@@ -38,7 +39,7 @@ class Cuota:
             return f"Ambos marcan: {self.seleccion}"
         etiqueta = {"goles": "goles", "tiros": "tiros totales", "tiros_arco": "tiros al arco"}[m]
         sujeto = f" de {quien}" if quien else " del partido"
-        sel = "Más" if self.seleccion.lower() in ("mas", "más", "over", "+") else "Menos"
+        sel = "Más" if es_mas(self.seleccion) else "Menos"
         return f"{sel} de {self.linea:g} {etiqueta}{sujeto}"
 
 
@@ -77,18 +78,14 @@ class Pierna:
 class Combinada:
     piernas: tuple[Pierna, ...]
     monto: float = 0.0
+    cuota: float = field(init=False)   # se calculan una vez, no en cada comparación
+    prob: float = field(init=False)
+    edge: float = field(init=False)
 
-    @property
-    def cuota(self) -> float:
-        return prod(p.cuota.cuota for p in self.piernas)
-
-    @property
-    def prob(self) -> float:
-        return prod(p.prob for p in self.piernas)
-
-    @property
-    def edge(self) -> float:
-        return self.prob * self.cuota - 1
+    def __post_init__(self):
+        self.cuota = prod(p.cuota.cuota for p in self.piernas)
+        self.prob = prod(p.prob for p in self.piernas)
+        self.edge = self.prob * self.cuota - 1
 
 
 @dataclass
@@ -101,14 +98,14 @@ class Resultado:
 
 
 def evaluar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> tuple[list[Pierna], list[tuple[Cuota, str]]]:
-    piernas, descartadas = [], []
+    piernas, descartadas, cache = [], [], {}
     for c in cuotas:
         pocos = [e for e in (c.local, c.visita) if est.partidos_de(e) < cfg.min_partidos_equipo]
         if pocos:
             descartadas.append((c, f"pocos partidos de liga: {', '.join(pocos)}"))
             continue
         try:
-            p_modelo, desg = probabilidad(est, c.local, c.visita, c.mercado, c.seleccion, c.equipo, c.linea)
+            p_modelo, desg = probabilidad(est, c.local, c.visita, c.mercado, c.seleccion, c.equipo, c.linea, cache)
         except (KeyError, ValueError) as e:
             descartadas.append((c, f"sin análisis: {e}"))
             continue
@@ -129,23 +126,47 @@ def evaluar(cuotas: list[Cuota], est: Estadisticas, cfg: ConfigApuestas) -> tupl
     return piernas, descartadas
 
 
-def _monto(comb: Combinada, cfg: ConfigApuestas) -> float:
+def _monto(comb: Combinada, cfg: ConfigApuestas, bankroll: float) -> float:
     kelly = comb.edge / (comb.cuota - 1) if comb.cuota > 1 else 0
     fraccion = min(max(kelly, 0) * cfg.kelly_fraccion, cfg.tope_por_combinada_pct / 100)
-    return fraccion * cfg.bankroll
+    return fraccion * bankroll
+
+
+def _candidatas(piernas: list[Pierna], cfg: ConfigApuestas) -> list[Combinada]:
+    """Combinadas en rango, sin recorrer las imposibles: con las piernas ordenadas por cuota,
+    apenas el producto pasa el máximo se corta esa rama (todas las siguientes son más altas)."""
+    orden = sorted(piernas, key=lambda p: p.cuota.cuota)
+    q = [p.cuota.cuota for p in orden]
+    partido = [p.cuota.partido for p in orden]
+    res = []
+
+    def buscar(inicio: int, elegidas: list[int], producto: float):
+        n = len(elegidas)
+        if n >= cfg.min_selecciones and cfg.cuota_total_min <= producto:
+            comb = Combinada(tuple(orden[i] for i in elegidas))
+            if comb.edge > 0:
+                res.append(comb)
+        if n == cfg.max_selecciones:
+            return
+        usados = {partido[i] for i in elegidas}
+        for j in range(inicio, len(orden)):
+            nuevo = producto * q[j]
+            if nuevo > cfg.cuota_total_max:
+                break
+            if partido[j] in usados:
+                continue  # dos piernas del mismo partido están correlacionadas: no se combinan
+            elegidas.append(j)
+            buscar(j + 1, elegidas, nuevo)
+            elegidas.pop()
+
+    buscar(0, [], 1.0)
+    return res
 
 
 def combinar(piernas: list[Pierna], cfg: ConfigApuestas, bankroll: float | None = None):
     """Devuelve (combinadas elegidas con monto, total en rango, avisos)."""
     bankroll = cfg.bankroll if bankroll is None else bankroll
-    candidatas = []
-    for n in range(cfg.min_selecciones, cfg.max_selecciones + 1):
-        for grupo in combinations(piernas, n):
-            if len({p.cuota.partido for p in grupo}) < n:
-                continue  # dos piernas del mismo partido están correlacionadas: no se combinan
-            comb = Combinada(grupo)
-            if cfg.cuota_total_min <= comb.cuota <= cfg.cuota_total_max and comb.edge > 0:
-                candidatas.append(comb)
+    candidatas = _candidatas(piernas, cfg)
     if cfg.prioridad == "probabilidad":
         candidatas.sort(key=lambda c: (c.prob, c.edge), reverse=True)
     else:
@@ -164,7 +185,7 @@ def combinar(piernas: list[Pierna], cfg: ConfigApuestas, bankroll: float | None 
 
     avisos = []
     for c in elegidas:
-        c.monto = _monto(c, cfg) * bankroll / cfg.bankroll
+        c.monto = _monto(c, cfg, bankroll)
     total = sum(c.monto for c in elegidas)
     limite = cfg.exposicion_max_dia_pct / 100 * bankroll
     if total > limite:

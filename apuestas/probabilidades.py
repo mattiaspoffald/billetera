@@ -10,6 +10,12 @@ from math import exp, lgamma, log
 from .estadisticas import Estadisticas
 
 MAXIMO = {"goles": 15, "tiros": 70, "tiros_arco": 30}
+MAS = {"mas", "más", "over", "+"}
+MENOS = {"menos", "under", "-"}
+
+
+def es_mas(seleccion: str) -> bool:
+    return seleccion.strip().lower() in MAS
 
 
 def distribucion(media: float, dispersion: float = 1.0, maximo: int = 30) -> list[float]:
@@ -59,22 +65,34 @@ def _resultado(gl: list[float], gv: list[float]) -> dict[str, float]:
     return {"1": p1, "X": px, "2": p2, "1X": p1 + px, "X2": px + p2, "12": p1 + p2}
 
 
-MERCADOS = ("1x2", "doble", "ambos_marcan", "goles", "tiros", "tiros_arco")
+def _modelo(est: Estadisticas, local: str, visita: str, stat: str, cache: dict | None):
+    """Desgloses y distribuciones de un partido para una estadística (se calcula una vez por partido)."""
+    clave = (local, visita, stat)
+    if cache is not None and clave in cache:
+        return cache[clave]
+    disp = 1.0 if stat == "goles" else est.dispersion(stat)
+    dl, dv = est.partido(stat, local, visita)
+    m = {"dl": dl, "dv": dv, "l": distribucion(dl.esperado, disp, MAXIMO[stat]),
+         "v": distribucion(dv.esperado, disp, MAXIMO[stat])}
+    if cache is not None:
+        cache[clave] = m
+    return m
 
 
 def probabilidad(est: Estadisticas, local: str, visita: str, mercado: str,
-                 seleccion: str, equipo: str = "", linea: float | None = None):
-    """Devuelve (probabilidad, lista de desgloses usados)."""
+                 seleccion: str, equipo: str = "", linea: float | None = None, cache: dict | None = None):
+    """Devuelve (probabilidad, lista de desgloses usados). `cache` reutiliza cálculos del mismo partido."""
     mercado = mercado.lower()
     seleccion = seleccion.strip()
     if mercado in ("1x2", "doble", "ambos_marcan"):
-        dl, dv = est.partido("goles", local, visita)
-        gl = distribucion(dl.esperado, 1.0, MAXIMO["goles"])
-        gv = distribucion(dv.esperado, 1.0, MAXIMO["goles"])
+        m = _modelo(est, local, visita, "goles", cache)
+        dl, dv, gl, gv = m["dl"], m["dv"], m["l"], m["v"]
         if mercado == "ambos_marcan":
             si = (1 - gl[0]) * (1 - gv[0])
             return (si if seleccion.lower() == "si" else 1 - si), [dl, dv]
-        res = _resultado(gl, gv)
+        if "res" not in m:
+            m["res"] = _resultado(gl, gv)
+        res = m["res"]
         clave = seleccion.upper()
         if clave not in res:
             raise ValueError(f"Selección '{seleccion}' no válida para {mercado}")
@@ -86,20 +104,19 @@ def probabilidad(est: Estadisticas, local: str, visita: str, mercado: str,
         raise ValueError(f"El mercado {mercado} necesita línea")
     if mercado not in est.disponibles():
         raise ValueError(f"El historial no tiene datos de {mercado}")
-    disp = 1.0 if mercado == "goles" else est.dispersion(mercado)
-    dl, dv = est.partido(mercado, local, visita)
-    maximo = MAXIMO[mercado]
+    m = _modelo(est, local, visita, mercado, cache)
     equipo = (equipo or "").lower()
     if equipo == "local":
-        pmf, usados = distribucion(dl.esperado, disp, maximo), [dl]
+        pmf, usados = m["l"], [m["dl"]]
     elif equipo == "visita":
-        pmf, usados = distribucion(dv.esperado, disp, maximo), [dv]
+        pmf, usados = m["v"], [m["dv"]]
     else:
-        pmf = sumar(distribucion(dl.esperado, disp, maximo), distribucion(dv.esperado, disp, maximo))
-        usados = [dl, dv]
+        if "total" not in m:
+            m["total"] = sumar(m["l"], m["v"])
+        pmf, usados = m["total"], [m["dl"], m["dv"]]
     sel = seleccion.lower()
-    if sel in ("mas", "más", "over", "+"):
+    if sel in MAS:
         return prob_mas(pmf, linea), usados
-    if sel in ("menos", "under", "-"):
+    if sel in MENOS:
         return prob_menos(pmf, linea), usados
     raise ValueError(f"Selección '{seleccion}' debe ser 'mas' o 'menos'")
